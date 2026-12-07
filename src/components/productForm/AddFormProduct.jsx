@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'react-toastify'
 import { X, Plus, Trash2, Upload, GripVertical } from 'lucide-react'
 import { addProduct, FetchAllProductTypeItems, checkProductIdExists } from '../../api/product'
-import { FetchAllCategoryItems, updateCategorySubLink } from '../../api/Category/category';
+import { FetchAllCategoryItems, listProductOnWebsite } from '../../api/Category/category';
 import { FetchAllOptionItems, addOption } from '../../api/options/Options';
 import {
   DndContext,
@@ -81,15 +82,14 @@ const SortableImage = ({ image, index, handleImageChange, removeImage, t }) => {
         value={image.img}
         onChange={(e) => handleImageChange(index, e.target.value)}
         placeholder={t('image_url')}
-        className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 px-2 py-1 text-sm"
+        className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 px-2 py-1 text-sm"
       />
     </div>
   );
 };
 
-const AddFormProduct = ({ onClose, onSuccess, initialData }) => {
+const AddFormProduct = ({ onSuccess, initialData, loading, setLoading }) => {
   const { t } = useTranslation();
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [idProdExists, setIdProdExists] = useState(null); // null = not checked, true = exists, false = doesn't exist
   const [idProdChecking, setIdProdChecking] = useState(false); // true when checking is in progress
@@ -617,6 +617,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     setError('');
 
@@ -630,8 +631,21 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
         throw new Error(t('required_fields_missing') + ': ' + t('main_category'));
       }
 
+      if (!formData.subcategorie) {
+        throw new Error(t('required_fields_missing') + ': ' + t('subcategory'));
+      }
+
+      // The website finds products by this ID, so it must be filled in and unique
+      const idProd = (formData.idProd || '').trim();
+      if (!idProd) {
+        throw new Error(t('required_fields_missing') + ': ' + t('product_id'));
+      }
+      if ((await checkProductIdExists(idProd)).exists) {
+        throw new Error(`${t('product_id')} "${idProd}" ${t('already_exists')}`);
+      }
+
       // Create a copy of the form data
-      const cleanedData = { ...formData };
+      const cleanedData = { ...formData, idProd };
       
       // Clean options
       if (cleanedData.options && cleanedData.options.length > 0) {
@@ -782,10 +796,20 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
       
       // Send the complete product data to the API
       await addProduct(cleanedData);
+
+      // The product is saved from here on: a failure below must not make the user save it twice
+      try {
+        await listProductOnWebsite(cleanedData);
+      } catch (listError) {
+        console.error('Error updating the website list:', listError);
+        toast.warning(t('product_not_on_website'), { autoClose: false });
+      }
+
       onSuccess();
     } catch (error) {
       console.error('Error in handleSubmit:', error);
       setError(error.message || t('error_adding_product'));
+      toast.error(error.message || t('error_adding_product'));
     } finally {
       setLoading(false);
     }
@@ -901,7 +925,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                   name="nomOption"
                   value={newOption.nomOption}
                   onChange={handleInputChange}
-                  className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 px-3 py-2"
+                  className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 px-3 py-2"
                   required
                 />
               </div>
@@ -927,7 +951,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                         name="option_name"
                         value={optionItem.option_name}
                         onChange={handleItemChange}
-                        className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 px-3 py-2"
+                        className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200 px-3 py-2"
                       />
                     </div>
                     <div>
@@ -937,7 +961,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                         name="prix_option"
                         value={optionItem.prix_option}
                         onChange={handleItemChange}
-                        className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 px-3 py-2"
+                        className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200 px-3 py-2"
                       />
                     </div>
                   </div>
@@ -985,7 +1009,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                         name="longueur"
                         value={optionItem.longueur}
                         onChange={handleItemChange}
-                        className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 px-3 py-2"
+                        className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200 px-3 py-2"
                       />
                     </div>
                     <div>
@@ -995,7 +1019,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                         name="largeur"
                         value={optionItem.largeur}
                         onChange={handleItemChange}
-                        className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 px-3 py-2"
+                        className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200 px-3 py-2"
                       />
                     </div>
                     <div>
@@ -1005,7 +1029,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                         name="prix_option"
                         value={optionItem.prix_option}
                         onChange={handleItemChange}
-                        className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 px-3 py-2"
+                        className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200 px-3 py-2"
                       />
                     </div>
                     <div>
@@ -1015,7 +1039,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                         name="prix_coffre"
                         value={optionItem.prix_coffre}
                         onChange={handleItemChange}
-                        className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 px-3 py-2"
+                        className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200 px-3 py-2"
                       />
                     </div>
                   </div>
@@ -1065,7 +1089,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                         name="mousse_name"
                         value={optionItem.mousse_name}
                         onChange={handleItemChange}
-                        className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 px-3 py-2"
+                        className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200 px-3 py-2"
                       />
                     </div>
                     <div>
@@ -1075,7 +1099,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                         name="mousse_prix"
                         value={optionItem.mousse_prix}
                         onChange={handleItemChange}
-                        className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 px-3 py-2"
+                        className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200 px-3 py-2"
                       />
                     </div>
                   </div>
@@ -1182,18 +1206,19 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
           <h3 className="text-lg font-medium border-b border-gray-200 dark:border-gray-700 pb-2 text-gray-900 dark:text-gray-100">{t('basic_info')}</h3>
           
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{t('product_id')}</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{t('product_id')} *</label>
             <div className="relative">
               <input
                 type="text"
                 name="idProd"
                 value={formData.idProd}
                 onChange={handleChange}
+                required
                 autoComplete="off"
-                className={`mt-1 block w-full rounded-md shadow-sm focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-200 dark:placeholder-gray-400 px-3 py-2 ${idProdChecking ? 'border-yellow-400 focus:border-yellow-500' : 
+                className={`mt-1 block w-full rounded-md border shadow-sm focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-200 dark:placeholder-gray-400 px-3 py-2 ${idProdChecking ? 'border-yellow-400 focus:border-yellow-500' : 
                   idProdExists === true ? 'border-red-500 focus:border-red-600' : 
                   idProdExists === false ? 'border-green-500 focus:border-green-600' : 
-                  'border-gray-300 focus:border-blue-500 dark:border-gray-600'}`}
+                  'border-gray-400 focus:border-blue-500 dark:border-gray-500'}`}
               />
               {idProdChecking && (
                 <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
@@ -1227,7 +1252,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
           </div>
           
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{t('product_name')}</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{t('product_name')} *</label>
             <input
               type="text"
               name="nom"
@@ -1235,7 +1260,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
               onChange={handleChange}
               required
               autoComplete="off"
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 dark:placeholder-gray-400 px-3 py-2"
             />
           </div>
           
@@ -1245,7 +1270,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
               name="typeProd"
               value={formData.typeProd}
               onChange={handleChange}
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200 px-3 py-2"
             >
               <option value="">{t('all_product_types')}</option>
               {typeProdOptions.map((option, index) => (
@@ -1253,7 +1278,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                   key={index} 
                   value={option.value} 
                   disabled={option.disabled}
-                  style={option.isHeader ? { fontWeight: 'bold', backgroundColor: '#f3f4f6' } : {}}
+                  style={option.isHeader ? { fontWeight: 'bold', backgroundColor: '#f3f4f6', color: '#374151' } : {}}
                 >
                   {option.label}
                 </option>
@@ -1268,7 +1293,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
               value={formData.description}
               onChange={handleChange}
               rows="3"
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 dark:placeholder-gray-400 px-3 py-2"
             ></textarea>
           </div>
           
@@ -1280,7 +1305,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
               value={formData.quantite}
               onChange={handleChange}
               autoComplete="off"
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 dark:placeholder-gray-400 px-3 py-2"
             />
           </div>
           
@@ -1293,7 +1318,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                 value={formData.minPrice}
               onChange={handleChange}
               autoComplete="off"
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 dark:placeholder-gray-400 px-3 py-2"
               />
             </div>
             
@@ -1305,7 +1330,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                 value={formData.maxPrice}
               onChange={handleChange}
               autoComplete="off"
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 dark:placeholder-gray-400 px-3 py-2"
               />
             </div>
 
@@ -1318,7 +1343,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                 onChange={handleChange}
                 autoComplete="off"
                 list="tva-options"
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 px-3 py-2"
+                className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 dark:placeholder-gray-400 px-3 py-2"
               />
               <datalist id="tva-options">
                 <option value="7">7%</option>
@@ -1334,13 +1359,13 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
           <h3 className="text-lg font-medium border-b border-gray-200 dark:border-gray-700 pb-2 text-gray-900 dark:text-gray-100">{t('category_availability')}</h3>
           
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{t('main_category')}</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{t('main_category')} *</label>
             <select
               name="categorie"
               value={formData.categorie}
               onChange={handleChange}
               required
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200 px-3 py-2"
             >
               <option value="">{t('select_main_category')}</option>
               {categories.map((category, index) => (
@@ -1360,12 +1385,13 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
           </div>
           
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{t('subcategory')}</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{t('subcategory')} *</label>
             <select
               name="subcategorie"
               value={formData.subcategorie}
               onChange={handleChange}
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 px-3 py-2"
+              required
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200 px-3 py-2"
             >
               <option value="">{t('select_subcategory')}</option>
                 {subCategories.map((sub, index) => {
@@ -1394,7 +1420,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
               name="disponibilite"
               value={formData.disponibilite}
               onChange={handleChange}
-              className="mt-1 p-2 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200"
+              className="mt-1 p-2 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200"
             >
               <option value="En stock">{t('en stock')}</option>
               <option value="Hors stock">{t('hors stock')}</option>
@@ -1409,7 +1435,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
               name="display"
               value={formData.display}
               onChange={handleChange}
-              className="mt-1 p-2 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200"
+              className="mt-1 p-2 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200"
             >
               <option value="oui">{t('yes')}</option>
               <option value="non">{t('no')}</option>
@@ -1422,7 +1448,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
               name="direction"
               value={formData.direction}
               onChange={handleChange}
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200 px-3 py-2"
             >
               <option value="">{t('select_direction')}</option>
               <option value="droite">{t('right')}</option>
@@ -1438,7 +1464,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
               value={formData.delai}
               onChange={handleChange}
               autoComplete="off"
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 dark:placeholder-gray-400 px-3 py-2"
             />
           </div>
         </div>
@@ -1457,7 +1483,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
               value={formData.longueur}
               onChange={handleChange}
               autoComplete="off"
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-200 px-3 py-2"
             />
           </div>
           
@@ -1469,7 +1495,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
               value={formData.largeur}
               onChange={handleChange}
               autoComplete="off"
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 px-3 py-2"
             />
           </div>
           
@@ -1481,7 +1507,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
               value={formData.hauteur}
               onChange={handleChange}
               autoComplete="off"
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 px-3 py-2"
             />
           </div>
           
@@ -1493,7 +1519,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
               value={formData.profondeur_assise}
               onChange={handleChange}
               autoComplete="off"
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 px-3 py-2"
+              className="mt-1 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 px-3 py-2"
             />
           </div>
         </div>
@@ -1566,7 +1592,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('option_tarification')}</label>
           <div className="flex space-x-2">
             <select 
-              className="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 px-3 py-2" 
+              className="flex-1 rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 px-3 py-2" 
               name="customOptions" 
               onChange={handleOptionSelect}
             >
@@ -1613,7 +1639,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                         type="text"
                         value={option.option_name}
                         onChange={(e) => handleOptionChange(index, 'option_name', e.target.value)}
-                        className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                        className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                       />
                     </div>
                     <div>
@@ -1622,7 +1648,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                         type="text"
                         value={option.prix_option}
                         onChange={(e) => handleOptionChange(index, 'prix_option', e.target.value)}
-                        className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                        className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                       />
                     </div>
                     <div>
@@ -1632,7 +1658,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                           type="text"
                           value={option.tva}
                           onChange={(e) => handleOptionChange(index, 'tva', e.target.value)}
-                          className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                          className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                           list={`tva-options-${index}`}
                           placeholder="7, 19, 21"
                         />
@@ -1668,7 +1694,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('option_dimensions')}</label>
           <div className="flex space-x-2">
             <select 
-              className="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 px-3 py-2" 
+              className="flex-1 rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 px-3 py-2" 
               name="sizes" 
               onChange={handleOptionSelect}
             >
@@ -1725,7 +1751,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                           type="text"
                           value={size.longueur}
                           onChange={(e) => handleSizeChange(index, 'longueur', e.target.value)}
-                          className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                          className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                         />
                       </div>
                       <div>
@@ -1734,7 +1760,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                           type="text"
                           value={size.largeur}
                           onChange={(e) => handleSizeChange(index, 'largeur', e.target.value)}
-                          className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                          className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                         />
                       </div>
                     </div>
@@ -1746,7 +1772,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                           type="text"
                           value={size.prix_option}
                           onChange={(e) => handleSizeChange(index, 'prix_option', e.target.value)}
-                          className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                          className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                         />
                       </div>
                       <div>
@@ -1755,7 +1781,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                           type="text"
                           value={size.prix_coffre}
                           onChange={(e) => handleSizeChange(index, 'prix_coffre', e.target.value)}
-                          className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                          className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                         />
                       </div>
                     </div>
@@ -1765,7 +1791,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                       <select
                         value={size.img_path || ''}
                         onChange={(e) => handleSizeChange(index, 'img_path', e.target.value)}
-                        className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                        className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                       >
                         <option value="">{t('select_image')}</option>
                         {formData.images.map((image, imgIndex) => (
@@ -1828,7 +1854,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('foam_options')}</label>
           <div className="flex space-x-2">
             <select 
-              className="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 px-3 py-2" 
+              className="flex-1 rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 px-3 py-2" 
               name="mousse" 
               onChange={handleOptionSelect}
             >
@@ -1874,7 +1900,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                       type="text"
                       value={mousseItem.mousse_name}
                       onChange={(e) => handleMousseChange(index, 'mousse_name', e.target.value)}
-                      className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                      className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                     />
                   </div>
                   <div>
@@ -1883,7 +1909,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                       type="text"
                       value={mousseItem.mousse_prix}
                       onChange={(e) => handleMousseChange(index, 'mousse_prix', e.target.value)}
-                      className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                      className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                     />
                   </div>
                   <div>
@@ -1893,7 +1919,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
                         type="text"
                         value={mousseItem.tva}
                         onChange={(e) => handleMousseChange(index, 'tva', e.target.value)}
-                        className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                        className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                         list={`tva-mousse-options-${index}`}
                         placeholder="7, 19, 21"
                       />

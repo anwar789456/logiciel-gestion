@@ -9,7 +9,6 @@ import EditFormProduct from '../../components/productForm/EditFormProduct';
 import ProductTypesModal from '../../components/productTypes/ProductTypesModal';
 import AdvancedProductFilters from '../../components/product/AdvancedProductFilters';
 import Options from '../../components/optionsProduct/OptionsProduct';
-import { Collapse } from 'react-bootstrap';
 import { toast } from 'react-toastify';
 
 
@@ -19,13 +18,13 @@ export default function Products() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [isAddingProduct, setIsAddingProduct] = useState(false);
   const [showEditForm, setShowEditForm] = useState(false);
   const [showProductTypesModal, setShowProductTypesModal] = useState(false);
   const [showOptionsModal, setShowOptionsModal] = useState(false);
   const [showOptionsForm, setShowOptionsForm] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [deleteConfirmation, setDeleteConfirmation] = useState({ show: false, productId: null, password: '' });
-  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false); // Advanced filters closed by default
   const [advancedFilters, setAdvancedFilters] = useState({
     // dateRange removed as requested
     // category removed as requested
@@ -471,32 +470,30 @@ export default function Products() {
       </div>
       
       {/* Advanced Filters */}
-      <Collapse in={showAdvancedFilters}>
-        <div className="px-0 py-0 border-b border-gray-200 dark:border-gray-700">
-          <AdvancedProductFilters 
-            filters={advancedFilters} 
-            categories={categoryNames}
-            types={productTypes}
-            setFilters={(newFilters) => {
-              setAdvancedFilters(newFilters);
-              // No need to trigger refresh here as it will be handled by onApplyFilters
-            }} 
-            onApplyFilters={() => {
-              // Reset to first page when filters are applied
-              if (tableRef.current) {
-                // Use a small timeout to prevent UI jank
-                setTimeout(() => {
-                  tableRef.current.refreshData(1);
-                }, 10);
-              }
-            }}
-            onFiltersChange={(newFilters) => {
-              setAdvancedFilters(newFilters);
-              // No need to trigger refresh here as it will be handled by onApplyFilters
-            }}
-          />
-        </div>
-      </Collapse>
+      <div className="px-0 py-0 border-b border-gray-200 dark:border-gray-700">
+        <AdvancedProductFilters 
+          filters={advancedFilters} 
+          categories={categoryNames}
+          types={productTypes}
+          setFilters={(newFilters) => {
+            setAdvancedFilters(newFilters);
+            // No need to trigger refresh here as it will be handled by onApplyFilters
+          }} 
+          onApplyFilters={() => {
+            // Reset to first page when filters are applied
+            if (tableRef.current) {
+              // Use a small timeout to prevent UI jank
+              setTimeout(() => {
+                tableRef.current.refreshData(1);
+              }, 10);
+            }
+          }}
+          onFiltersChange={(newFilters) => {
+            setAdvancedFilters(newFilters);
+            // No need to trigger refresh here as it will be handled by onApplyFilters
+          }}
+        />
+      </div>
       
       {/* Product Table */}
       <div className="p-2 flex-1 min-h-0">
@@ -515,15 +512,9 @@ export default function Products() {
 
       {/* Add Product Modal */}
       {showAddForm && (
+        // Only the X closes this window: a click outside would lose everything typed
         <div 
           className="fixed inset-0 bg-black/40 dark:bg-black/60 backdrop-blur-sm flex items-center justify-center z-50"
-          onClick={(e) => {
-            // Close modal when clicking outside
-            if (e.target === e.currentTarget) {
-              setShowAddForm(false);
-              setSelectedProduct(null);
-            }
-          }}
         >
           <div className="bg-white dark:bg-gray-800 rounded-lg w-full max-w-4xl max-h-[98vh] overflow-hidden shadow-xl flex flex-col">
             {/* Modal Header */}
@@ -534,7 +525,9 @@ export default function Products() {
                   setShowAddForm(false);
                   setSelectedProduct(null);
                 }}
-                className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                disabled={isAddingProduct}
+                aria-label={t('close')}
+                className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 disabled:opacity-50"
               >
                 <X size={20} />
               </button>
@@ -544,10 +537,8 @@ export default function Products() {
             <div className="flex-1 overflow-y-auto p-6">
               <AddFormProduct 
                 initialData={selectedProduct} 
-                onClose={() => {
-                  setShowAddForm(false);
-                  setSelectedProduct(null);
-                }} 
+                loading={isAddingProduct}
+                setLoading={setIsAddingProduct}
                 onSuccess={() => {
                   setShowAddForm(false);
                   setSelectedProduct(null);
@@ -567,21 +558,12 @@ export default function Products() {
             <div className="flex-shrink-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 px-6 py-4">
               <div className="flex justify-end space-x-3">
                 <button
-                  type="button"
-                  onClick={() => {
-                    setShowAddForm(false);
-                    setSelectedProduct(null);
-                  }}
-                  className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:ring-offset-2 dark:focus:ring-offset-gray-800 transition-colors"
-                >
-                  {t('cancel')}
-                </button>
-                <button
                   type="submit"
                   form="product-form"
+                  disabled={isAddingProduct}
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 shadow-md hover:shadow-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800"
                 >
-                  {t('save')}
+                  {isAddingProduct ? t('saving') : t('save')}
                 </button>
               </div>
             </div>

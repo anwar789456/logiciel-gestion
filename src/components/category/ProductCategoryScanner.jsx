@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Search, CheckCircle, AlertCircle, Loader2, Shield } from 'lucide-react';
 import { FetchAllProductItems } from '../../api/product';
-import { FetchAllCategoryItems, UpdateCategoryItem } from '../../api/Category/category';
+import { FetchAllCategoryItems, findProductSubLink, listProductOnWebsite } from '../../api/Category/category';
 
 const ProductCategoryScanner = ({ onScanComplete }) => {
   const { t } = useTranslation();
@@ -27,22 +27,6 @@ const ProductCategoryScanner = ({ onScanComplete }) => {
 
       setTotalProducts(products.length);
 
-      // Create a Set of all idProds that exist in categories
-      const categorizedProductIds = new Set();
-      categories.forEach(category => {
-        if (category.subLinks && Array.isArray(category.subLinks)) {
-          category.subLinks.forEach(subLink => {
-            if (subLink.products && Array.isArray(subLink.products)) {
-              subLink.products.forEach(product => {
-                if (product.idprod) {
-                  categorizedProductIds.add(product.idprod);
-                }
-              });
-            }
-          });
-        }
-      });
-
       // Find uncategorized products with animation
       const uncategorized = [];
       for (let i = 0; i < products.length; i++) {
@@ -54,66 +38,14 @@ const ProductCategoryScanner = ({ onScanComplete }) => {
         setScannedCount(i + 1);
         setScanProgress(((i + 1) / products.length) * 100);
 
-        // Check if product's idProd exists in any category
-        if (product.idProd && !categorizedProductIds.has(product.idProd)) {
-          console.log('Uncategorized product found:', {
-            idProd: product.idProd,
-            nom: product.nom,
-            categorie: product.categorie,
-            subcategorie: product.subcategorie
-          });
-
-          // Try to find the best matching category based on product.categorie
-          // Note: product.categorie contains the sublink title, product.subcategorie contains the main category
-          let matchingCategory = null;
-          let matchingSubLink = null;
-
-          // Try to match by sublink title (stored in product.categorie)
-          if (product.categorie) {
-            matchingCategory = categories.find(cat => 
-              cat.subLinks && cat.subLinks.some(sub => 
-                sub.title === product.categorie || 
-                sub.href === product.categorie ||
-                sub.title?.toLowerCase() === product.categorie?.toLowerCase()
-              )
-            );
-
-            if (matchingCategory) {
-              matchingSubLink = matchingCategory.subLinks.find(sub => 
-                sub.title === product.categorie || 
-                sub.href === product.categorie ||
-                sub.title?.toLowerCase() === product.categorie?.toLowerCase()
-              );
-            }
-          }
-
-          // If no match found, try matching by main category title (stored in product.subcategorie)
-          if (!matchingCategory && product.subcategorie) {
-            matchingCategory = categories.find(cat => 
-              cat.title === product.subcategorie || 
-              cat.href === product.subcategorie ||
-              cat.title?.toLowerCase() === product.subcategorie?.toLowerCase()
-            );
-
-            // If we found a category by main title, use its first sublink or try to find best match
-            if (matchingCategory && matchingCategory.subLinks && matchingCategory.subLinks.length > 0) {
-              // Try to find a sublink that matches the product.categorie
-              matchingSubLink = matchingCategory.subLinks.find(sub => 
-                sub.title === product.categorie || 
-                sub.href === product.categorie
-              ) || matchingCategory.subLinks[0]; // Fallback to first sublink
-            }
-          }
-
-          console.log('Match result:', {
-            foundCategory: matchingCategory?.title,
-            foundSubLink: matchingSubLink?.title
-          });
-
+        // Missing from the website: not in the product list of its own subcategory
+        const match = findProductSubLink(categories, product);
+        const isListed = match?.subLink.products?.some(p => p.idprod === product.idProd);
+        if (product.idProd && !isListed) {
           uncategorized.push({
             product,
-            suggestedCategory: matchingCategory,
-            suggestedSubLink: matchingSubLink
+            suggestedCategory: match?.category,
+            suggestedSubLink: match?.subLink
           });
         }
       }
@@ -151,76 +83,19 @@ const ProductCategoryScanner = ({ onScanComplete }) => {
         item => item.suggestedCategory && item.suggestedSubLink
       );
 
-      console.log('Starting auto-categorization:', {
-        totalUncategorized: uncategorizedProducts.length,
-        validProducts: validProducts.length,
-        products: validProducts.map(v => ({
-          idProd: v.product.idProd,
-          category: v.suggestedCategory?.title,
-          sublink: v.suggestedSubLink?.title
-        }))
-      });
-
       for (let i = 0; i < validProducts.length; i++) {
-        const { product, suggestedCategory, suggestedSubLink } = validProducts[i];
+        const { product } = validProducts[i];
         
         try {
-          console.log(`Processing product ${i + 1}/${validProducts.length}:`, {
-            idProd: product.idProd,
-            categoryId: suggestedCategory._id,
-            sublinkTitle: suggestedSubLink.title
-          });
-
-          // Fetch the latest category data to avoid overwriting concurrent updates
-          const allCategories = await FetchAllCategoryItems();
-          const freshCategory = allCategories.find(cat => cat._id === suggestedCategory._id);
-          
-          if (!freshCategory) {
-            console.error(`Category ${suggestedCategory._id} not found`);
-            continue;
-          }
-
-          // Find the sublink in the fresh category data
-          let productAdded = false;
-          const updatedSubLinks = freshCategory.subLinks.map(sub => {
-            if (sub.title === suggestedSubLink.title) {
-              // Add the product to this sublink's products array
-              const products = sub.products || [];
-              if (!products.some(p => p.idprod === product.idProd)) {
-                productAdded = true;
-                console.log(`Adding product ${product.idProd} to sublink ${sub.title}`);
-                return {
-                  ...sub,
-                  products: [...products, { idprod: product.idProd }]
-                };
-              } else {
-                console.log(`Product ${product.idProd} already exists in sublink ${sub.title}`);
-              }
-            }
-            return sub;
-          });
-
-          if (productAdded) {
-            // Update the category with the new subLinks
-            console.log('Updating category:', freshCategory._id);
-            await UpdateCategoryItem(freshCategory._id, {
-              ...freshCategory,
-              subLinks: updatedSubLinks
-            });
-
-            successCount++;
-            console.log(`Successfully added product ${product.idProd}. Total success: ${successCount}`);
-          }
-
+          await listProductOnWebsite(product);
+          successCount++;
           setScanProgress(((i + 1) / validProducts.length) * 100);
         } catch (error) {
           console.error(`Error categorizing product ${product.idProd}:`, error);
         }
       }
 
-      console.log('Auto-categorization complete. Success count:', successCount);
-
-      setScanStatus('complete');
+      setScanStatus(successCount === validProducts.length ? 'complete' : 'error');
       setTimeout(() => {
         setIsScanning(false);
         setScanStatus('idle');

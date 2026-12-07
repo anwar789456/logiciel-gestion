@@ -5,7 +5,8 @@ import { FetchAllProductTypeItems } from '../../api/product';
 
 const AdvancedProductFilters = ({ filters, setFilters, onFiltersChange, onApplyFilters, categories = [] }) => {
   const { t } = useTranslation();
-  const [isOpen, setIsOpen] = useState(false); // Start with filters closed
+  // Open on computers; closed on small screens, where they would hide the product list
+  const [isOpen, setIsOpen] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
   const [productTypes, setProductTypes] = useState([]);
   const [typeProdOptions, setTypeProdOptions] = useState([]);
   
@@ -168,12 +169,12 @@ const AdvancedProductFilters = ({ filters, setFilters, onFiltersChange, onApplyF
 
       {/* Filters Panel */}
       {isOpen && (
-        <div className="p-4 space-y-4">
+        <div className="px-3 sm:px-8 py-3">
           {/* Quick Period Filters removed as requested */}
 
           {/* Date Filter removed as requested */}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {/* Category Filter removed as requested */}
 
             {/* Product Type Filter */}
@@ -185,7 +186,7 @@ const AdvancedProductFilters = ({ filters, setFilters, onFiltersChange, onApplyF
               <select
                 value={filters.typeProd}
                 onChange={(e) => handleFilterChange('typeProd', e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                className="w-full px-3 py-2 border border-gray-400 dark:border-gray-500 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
               >
                 <option value="">{t('all_product_types')}</option>
                 {typeProdOptions.map((option, index) => (
@@ -193,7 +194,7 @@ const AdvancedProductFilters = ({ filters, setFilters, onFiltersChange, onApplyF
                     key={index} 
                     value={option.value} 
                     disabled={option.disabled}
-                    style={option.isHeader ? { fontWeight: 'bold', backgroundColor: '#f3f4f6' } : {}}
+                    style={option.isHeader ? { fontWeight: 'bold', backgroundColor: '#f3f4f6', color: '#374151' } : {}}
                   >
                     {option.label}
                   </option>
@@ -210,7 +211,7 @@ const AdvancedProductFilters = ({ filters, setFilters, onFiltersChange, onApplyF
               <select
                 value={filters.status}
                 onChange={(e) => handleFilterChange('status', e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                className="w-full px-3 py-2 border border-gray-400 dark:border-gray-500 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
               >
                 <option value="">{t('all_statuses')}</option>
                 <option value="En stock">{t('en stock')}</option>
@@ -219,58 +220,58 @@ const AdvancedProductFilters = ({ filters, setFilters, onFiltersChange, onApplyF
                 <option value="Sur commande">{t('sur commande')}</option>
               </select>
             </div>
-          </div>
 
-          {/* Price Range */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              {t('price_range')}
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <input
-                  type="number"
-                  placeholder={t('min_price')}
-                  value={filters.priceRange.min}
-                  onChange={(e) => handlePriceRangeChange('min', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
-                />
-              </div>
-              <div>
-                <input
-                  type="number"
-                  placeholder={t('max_price')}
-                  value={filters.priceRange.max}
-                  onChange={(e) => handlePriceRangeChange('max', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
-                />
+            {/* Price Range */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                {t('price_range')}
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <input
+                    type="number"
+                    placeholder={t('min_price')}
+                    value={filters.priceRange.min}
+                    onChange={(e) => handlePriceRangeChange('min', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-400 dark:border-gray-500 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <input
+                    type="number"
+                    placeholder={t('max_price')}
+                    value={filters.priceRange.max}
+                    onChange={(e) => handlePriceRangeChange('max', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-400 dark:border-gray-500 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                  />
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Quantity Range */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              {t('quantity_range')}
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <input
-                  type="number"
-                  placeholder={t('min_quantity')}
-                  value={filters.quantity.min}
-                  onChange={(e) => handleQuantityRangeChange('min', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
-                />
-              </div>
-              <div>
-                <input
-                  type="number"
-                  placeholder={t('max_quantity')}
-                  value={filters.quantity.max}
-                  onChange={(e) => handleQuantityRangeChange('max', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
-                />
+            {/* Quantity Range */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                {t('quantity_range')}
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <input
+                    type="number"
+                    placeholder={t('min_quantity')}
+                    value={filters.quantity.min}
+                    onChange={(e) => handleQuantityRangeChange('min', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-400 dark:border-gray-500 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <input
+                    type="number"
+                    placeholder={t('max_quantity')}
+                    value={filters.quantity.max}
+                    onChange={(e) => handleQuantityRangeChange('max', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-400 dark:border-gray-500 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                  />
+                </div>
               </div>
             </div>
           </div>

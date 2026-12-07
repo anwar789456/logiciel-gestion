@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'react-toastify'
 import { X, Plus, Trash2, Upload, GripVertical } from 'lucide-react'
-import { UpdateProductById, FetchAllProductTypeItems, FetchAllProductItems } from '../../api/product'
-import { FetchAllCategoryItems } from '../../api/Category/category'
+import { UpdateProductById, FetchAllProductTypeItems, FetchAllProductItems, checkProductIdExists } from '../../api/product'
+import { FetchAllCategoryItems, listProductOnWebsite } from '../../api/Category/category'
 import { FetchAllOptionItems } from '../../api/options/Options'
 import {
   DndContext,
@@ -80,7 +81,7 @@ const SortableImage = ({ image, index, handleImageChange, removeImage, t }) => {
         value={image.img}
         onChange={(e) => handleImageChange(index, e.target.value)}
         placeholder={t('image_url')}
-        className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-2 py-1 text-sm"
+        className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-2 py-1 text-sm"
       />
     </div>
   );
@@ -702,8 +703,21 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
         throw new Error(t('required_fields_missing'));
       }
 
+      if (!formData.subcategorie) {
+        throw new Error(t('required_fields_missing') + ': ' + t('subcategory'));
+      }
+
+      // The website finds products by this ID, so it must be filled in and unique
+      const idProd = (formData.idProd || '').trim();
+      if (!idProd) {
+        throw new Error(t('required_fields_missing') + ': ' + t('product_id'));
+      }
+      if (idProd !== product.idProd && (await checkProductIdExists(idProd)).exists) {
+        throw new Error(`${t('product_id')} "${idProd}" ${t('already_exists')}`);
+      }
+
       // Clean up empty arrays
-      const cleanedData = { ...formData };
+      const cleanedData = { ...formData, idProd };
       
       // Log the form data before submission
       console.log('Form data before submission:', {
@@ -781,6 +795,14 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
 
       // Update the product
       await UpdateProductById(product._id, cleanedData);
+
+      // The product is saved from here on: a failure below must not make the user save it twice
+      try {
+        await listProductOnWebsite(cleanedData, product.idProd);
+      } catch (listError) {
+        console.error('Error updating the website list:', listError);
+        toast.warning(t('product_not_on_website'), { autoClose: false });
+      }
       
       try {
         // Fetch the updated product data
@@ -806,6 +828,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
     } catch (error) {
 
       setError(error.message || t('error_updating_product'));
+      toast.error(error.message || t('error_updating_product'));
     } finally {
       setLoading(false);
     }
@@ -826,14 +849,15 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
           <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700 pb-2">{t('basic_info')}</h3>
           
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('product_id')}</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('product_id')} *</label>
             <input
               type="text"
               name="idProd"
               value={formData.idProd}
               onChange={handleChange}
+              required
               autoComplete="off"
-              className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400 px-3 py-2"
+              className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 dark:placeholder-gray-400 px-3 py-2"
             />
           </div>
           
@@ -846,7 +870,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
               onChange={handleChange}
               required
               autoComplete="off"
-              className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400 px-3 py-2"
+              className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 dark:placeholder-gray-400 px-3 py-2"
             />
           </div>
           
@@ -856,7 +880,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
               name="typeProd"
               value={formData.typeProd}
               onChange={handleChange}
-              className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+              className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
             >
               <option value="">{t('all_product_types')}</option>
               {typeProdOptions.map((option, index) => (
@@ -864,7 +888,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                   key={`type-${option.value || 'header'}-${index}`} 
                   value={option.value} 
                   disabled={option.disabled}
-                  style={option.isHeader ? { fontWeight: 'bold', backgroundColor: '#f3f4f6' } : {}}
+                  style={option.isHeader ? { fontWeight: 'bold', backgroundColor: '#f3f4f6', color: '#374151' } : {}}
                 >
                   {option.label}
                 </option>
@@ -879,7 +903,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
               value={formData.description}
               onChange={handleChange}
               rows="3"
-              className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+              className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
             ></textarea>
           </div>
           
@@ -891,7 +915,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
               value={formData.quantite}
               onChange={handleChange}
               autoComplete="off"
-              className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+              className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
             />
           </div>
           
@@ -904,7 +928,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                 value={formData.minPrice}
               onChange={handleChange}
               autoComplete="off"
-              className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+              className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
               />
             </div>
             
@@ -916,7 +940,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                 value={formData.maxPrice}
               onChange={handleChange}
               autoComplete="off"
-              className="mt-1 p-2 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100"
+              className="mt-1 p-2 block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100"
               />
             </div>
 
@@ -929,7 +953,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                 onChange={handleChange}
                 autoComplete="off"
                 list="tva-options"
-                className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
               />
               <datalist id="tva-options">
                 <option value="7">7%</option>
@@ -951,7 +975,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
               value={formData.categorie}
               onChange={handleChange}
               required
-              className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+              className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
               key={`category-select-${categories.length}`}
             >
               <option value="">{t('select_main_category')}</option>
@@ -976,12 +1000,13 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
           </div>
           
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('subcategory')}</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('subcategory')} *</label>
             <select
               name="subcategorie"
               value={formData.subcategorie}
               onChange={handleChange}
-              className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+              required
+              className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
               key={`subcategory-select-${selectedCategory || 'none'}-${subCategories.length}-${formData.subcategorie || 'none'}`}
             >
               <option value="">{t('select_subcategory')}</option>
@@ -1020,7 +1045,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                 name="disponibilite"
                 value={formData.disponibilite}
                 onChange={handleChange}
-                className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
               >
                 <option value="En stock">{t('en stock')}</option>
                 <option value="Hors stock">{t('hors stock')}</option>
@@ -1035,7 +1060,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                 name="display"
                 value={formData.display}
                 onChange={handleChange}
-                className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
               >
                 <option value="oui">{t('yes')}</option>
                 <option value="non">{t('no')}</option>
@@ -1050,7 +1075,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                 name="direction"
                 value={formData.direction}
                 onChange={handleChange}
-                className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
               >
                 <option value="">{t('select_direction')}</option>
                 <option value="Gauche">{t('left')}</option>
@@ -1066,7 +1091,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                 value={formData.delai}
                 onChange={handleChange}
                 autoComplete="off"
-                className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400 px-3 py-2"
+                className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 dark:placeholder-gray-400 px-3 py-2"
               />
             </div>
           </div>
@@ -1085,7 +1110,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
               name="longueur"
               value={formData.longueur}
               onChange={handleChange}
-              className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+              className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
             />
           </div>
           
@@ -1096,7 +1121,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
               name="largeur"
               value={formData.largeur}
               onChange={handleChange}
-              className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+              className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
             />
           </div>
           
@@ -1107,7 +1132,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
               name="hauteur"
               value={formData.hauteur}
               onChange={handleChange}
-              className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+              className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
             />
           </div>
           
@@ -1118,7 +1143,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
               name="profondeur_assise"
               value={formData.profondeur_assise}
               onChange={handleChange}
-              className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+              className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
             />
           </div>
         </div>
@@ -1190,7 +1215,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
         <div className="form-item mb-4">
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('option_tarification')}</label>
           <select 
-            className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2" 
+            className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2" 
             name="customOptions" 
             value={formData.selectedOptionName || ""}
             onChange={handleOptionSelect}
@@ -1230,7 +1255,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                         type="text"
                         value={optionItem.option_name}
                         onChange={(e) => handleOptionChange(index, 'option_name', e.target.value)}
-                        className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                        className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                       />
                     </div>
                     <div>
@@ -1239,7 +1264,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                         type="text"
                         value={optionItem.prix_option}
                         onChange={(e) => handleOptionChange(index, 'prix_option', e.target.value)}
-                        className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                        className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                       />
                     </div>
                   </div>
@@ -1266,7 +1291,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
         <div className="form-item mb-4">
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('size_options')}</label>
           <select 
-            className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2" 
+            className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2" 
             name="sizes" 
             value={formData.selectedSizeName || ""}
             onChange={handleOptionSelect}
@@ -1307,7 +1332,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                           type="text"
                           value={size.longueur || ''}
                           onChange={(e) => handleSizeChange(index, 'longueur', e.target.value)}
-                          className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                          className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                         />
                       </div>
                       <div>
@@ -1316,7 +1341,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                           type="text"
                           value={size.largeur || ''}
                           onChange={(e) => handleSizeChange(index, 'largeur', e.target.value)}
-                          className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                          className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                         />
                       </div>
                     </div>
@@ -1328,7 +1353,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                           type="text"
                           value={size.prix_option || ''}
                           onChange={(e) => handleSizeChange(index, 'prix_option', e.target.value)}
-                          className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                          className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                         />
                       </div>
                       <div>
@@ -1337,7 +1362,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                           type="text"
                           value={size.prix_coffre || ''}
                           onChange={(e) => handleSizeChange(index, 'prix_coffre', e.target.value)}
-                          className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                          className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                         />
                       </div>
                     </div>
@@ -1347,7 +1372,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                       <select
                         value={size.img_path || ''}
                         onChange={(e) => handleSizeChange(index, 'img_path', e.target.value)}
-                        className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                        className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                       >
                         <option value="">{t('select_image')}</option>
                         {formData.images.map((image, imgIndex) => (
@@ -1407,7 +1432,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
         <div className="form-item mb-4">
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('foam_options')}</label>
           <select 
-            className="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2" 
+            className="w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2" 
             name="mousse" 
             value={formData.selectedMousseName || ""}
             onChange={handleOptionSelect}
@@ -1446,7 +1471,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                       type="text"
                       value={mousseItem.mousse_name}
                       onChange={(e) => handleMousseChange(index, 'mousse_name', e.target.value)}
-                      className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                      className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                     />
                   </div>
                   <div>
@@ -1455,7 +1480,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                       type="text"
                       value={mousseItem.mousse_prix}
                       onChange={(e) => handleMousseChange(index, 'mousse_prix', e.target.value)}
-                      className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                      className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                     />
                   </div>
                   <div>
@@ -1465,7 +1490,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                       list={`tva-options-mousse-${index}`}
                       value={mousseItem.tva || ''}
                       onChange={(e) => handleMousseChange(index, 'tva', e.target.value)}
-                      className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                      className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                     />
                     <datalist id={`tva-options-mousse-${index}`}>
                       <option value="7" />
@@ -1517,7 +1542,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                   <select
                     value={dimension.thedimensiontype || ''}
                     onChange={(e) => handleDimensionChange(index, 'thedimensiontype', e.target.value)}
-                    className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                    className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                   >
                     <option value="" disabled>{t('select')}</option>
                     <option value="image">{t('image')}</option>
@@ -1530,7 +1555,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                   <select
                     value={dimension.display || 'oui'}
                     onChange={(e) => handleDimensionChange(index, 'display', e.target.value)}
-                    className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                    className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                   >
                     <option value="oui">{t('yes')}</option>
                     <option value="non">{t('no')}</option>
@@ -1551,7 +1576,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                         handleDimensionChange(index, 'largeur', largeur);
                       }
                     }}
-                    className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                    className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                   >
                     <option value="" disabled>{t('select_size')}</option>
                     {formData.sizes.map((size, sizeIndex) => (
@@ -1572,7 +1597,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                       type="text"
                       value={dimension.long || ''}
                       onChange={(e) => handleDimensionChange(index, 'long', e.target.value)}
-                      className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                      className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                       placeholder={t('long')}
                     />
                   </div>
@@ -1583,7 +1608,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                       type="text"
                       value={dimension.larg || ''}
                       onChange={(e) => handleDimensionChange(index, 'larg', e.target.value)}
-                      className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                      className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                       placeholder={t('larg')}
                     />
                   </div>
@@ -1594,7 +1619,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                       type="text"
                       value={dimension.hauteur || ''}
                       onChange={(e) => handleDimensionChange(index, 'hauteur', e.target.value)}
-                      className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                      className="block w-full rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                       placeholder={t('height')}
                     />
                   </div>
@@ -1610,7 +1635,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
                       type="text"
                       value={dimension.image_url || ''}
                       onChange={(e) => handleDimensionChange(index, 'image_url', e.target.value)}
-                      className="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 px-3 py-2"
+                      className="flex-1 rounded-md border border-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-500 dark:text-gray-100 px-3 py-2"
                       placeholder={t('dimension_image_url')}
                     />
                   </div>

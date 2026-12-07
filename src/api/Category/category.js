@@ -384,3 +384,63 @@ export const AutoCategorizeProducts = async (productSuggestions) => {
     throw error;
   }
 };
+
+/**
+ * Find the subcategory a product belongs to.
+ * product.categorie holds the subcategory slug: "salon-canape" for "/Shop/salon-canape".
+ */
+export const findProductSubLink = (categories, product) => {
+  for (const category of categories) {
+    const subLink = category.subLinks?.find(sub => sub.href === `/Shop/${product.categorie}`);
+    if (subLink) return { category, subLink };
+  }
+  return null;
+};
+
+/**
+ * The website only shows a product when its idProd is in the `products` list of a subcategory.
+ * Put the product in the list of its own subcategory, and take it out of any other.
+ * @param {Object} product - The saved product (idProd and categorie are used).
+ * @param {string} [previousIdProd] - The old idProd, when it was just changed.
+ */
+export const listProductOnWebsite = async (product, previousIdProd) => {
+  const { idProd } = product;
+  const categories = await FetchAllCategoryItems();
+  const target = findProductSubLink(categories, product);
+  if (!idProd || !target) {
+    throw new Error(`Cannot list product "${idProd}" under "${product.categorie}"`);
+  }
+
+  const ownIds = [idProd, previousIdProd].filter(Boolean);
+  const updateList = (subLink) => {
+    const products = subLink.products || [];
+    const others = products.filter(p => !ownIds.includes(p.idprod));
+    if (subLink !== target.subLink) return others;
+
+    // Keep the product's place on the page if it was already listed here
+    const index = products.findIndex(p => ownIds.includes(p.idprod));
+    const entry = products.find(p => p.idprod === idProd) || { idprod: idProd };
+    others.splice(index === -1 ? others.length : index, 0, entry);
+    return others;
+  };
+
+  const idsOf = (subLinks) => JSON.stringify(subLinks.map(sub => (sub.products || []).map(p => p.idprod)));
+  const changed = categories
+    .map(category => ({
+      ...category,
+      subLinks: (category.subLinks || []).map(sub => ({ ...sub, products: updateList(sub) }))
+    }))
+    .filter((category, i) => idsOf(category.subLinks) !== idsOf(categories[i].subLinks || []))
+    // Add before removing, so a failure halfway never leaves the product off the website
+    .sort((a, b) => (b._id === target.category._id) - (a._id === target.category._id));
+  if (changed.length === 0) return;
+
+  for (const category of changed) {
+    await UpdateCategoryItem(category._id, category);
+  }
+
+  const saved = findProductSubLink(await FetchAllCategoryItems(), product);
+  if (!saved?.subLink.products?.some(p => p.idprod === idProd)) {
+    throw new Error(`Product "${idProd}" was not saved in the list of "${product.categorie}"`);
+  }
+};

@@ -571,11 +571,12 @@ const EditCategoryForm = ({ category, onClose, onSave, t }) => {
           // Update existing sublink
           const index = updatedSubLinks.findIndex(sl => sl.title === category.selectedSubLink.title)
           if (index !== -1) {
-            updatedSubLinks[index] = processedSubLinkData
+            // Keep the rest of the subcategory, above all its list of products
+            updatedSubLinks[index] = { ...updatedSubLinks[index], ...processedSubLinkData }
           }
         } else {
           // Add new sublink
-          updatedSubLinks.push(processedSubLinkData)
+          updatedSubLinks.push({ ...processedSubLinkData, products: [] })
         }
         
         await onSave(category._id, { ...formData, subLinks: updatedSubLinks })
