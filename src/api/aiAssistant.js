@@ -1,9 +1,11 @@
+import { authHeaders } from './session';
+
 const API_BASE_URL = 'https://www.samethome.com';
 
 // 🤖 Obtenir tous les insights IA
 export const getAIInsights = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/admin/api/logiciel/ai/insights`);
+    const response = await fetch(`${API_BASE_URL}/admin/api/logiciel/ai/insights`, { headers: authHeaders() });
     if (!response.ok) {
       throw new Error('Erreur lors de la récupération des insights IA');
     }
@@ -17,7 +19,7 @@ export const getAIInsights = async () => {
 // 📊 Analyser les produits les plus demandés
 export const getTopProducts = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/admin/api/logiciel/ai/products`);
+    const response = await fetch(`${API_BASE_URL}/admin/api/logiciel/ai/products`, { headers: authHeaders() });
     if (!response.ok) {
       throw new Error('Erreur lors de l\'analyse des produits');
     }
@@ -31,7 +33,7 @@ export const getTopProducts = async () => {
 // 🏢 Analyser les clients par région
 export const getRegionAnalysis = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/admin/api/logiciel/ai/regions`);
+    const response = await fetch(`${API_BASE_URL}/admin/api/logiciel/ai/regions`, { headers: authHeaders() });
     if (!response.ok) {
       throw new Error('Erreur lors de l\'analyse géographique');
     }
@@ -45,7 +47,7 @@ export const getRegionAnalysis = async () => {
 // 🎯 Obtenir les prédictions
 export const getPredictions = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/admin/api/logiciel/ai/predictions`);
+    const response = await fetch(`${API_BASE_URL}/admin/api/logiciel/ai/predictions`, { headers: authHeaders() });
     if (!response.ok) {
       throw new Error('Erreur lors de la génération des prédictions');
     }
@@ -59,7 +61,7 @@ export const getPredictions = async () => {
 // 📈 Analyser les performances de vente
 export const getSalesPerformance = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/admin/api/logiciel/ai/performance`);
+    const response = await fetch(`${API_BASE_URL}/admin/api/logiciel/ai/performance`, { headers: authHeaders() });
     if (!response.ok) {
       throw new Error('Erreur lors de l\'analyse des performances');
     }

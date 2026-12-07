@@ -1,6 +1,6 @@
 import React, { createContext, useState, useEffect } from 'react';
-import axios from 'axios';
-import { loginUser, logoutUser, getCurrentUser, checkAuth } from '../api/auth';
+import { loginUser, logoutUser, getCurrentUser } from '../api/auth';
+import { SESSION_EXPIRED_EVENT } from '../api/session';
 import { updateUserById } from '../api/user';
 
 export const AuthContext = createContext();
@@ -12,50 +12,17 @@ export const AuthProvider = ({ children }) => {
   
   // Check if user is already logged in on app start
   useEffect(() => {
-    const checkAuthentication = async () => {
-      try {
-        setLoading(true);
-        
-        // Set a timeout to prevent endless loading
-        const timeoutPromise = new Promise((_, reject) => {
-          setTimeout(() => reject(new Error('Authentication check timed out')), 8000);
-        });
-        
-        // Race between the auth check and the timeout
-        const response = await Promise.race([
-          checkAuth(),
-          timeoutPromise
-        ]);
-        
-        if (response && response.authenticated) {
-          try {
-            const userResponse = await getCurrentUser();
-            if (userResponse && userResponse.user) {
-              setCurrentUser(userResponse.user);
-            } else {
-              throw new Error('Failed to get user data');
-            }
-          } catch (userErr) {
-            console.error('Failed to get user data:', userErr);
-            localStorage.removeItem('authToken');
-            setCurrentUser(null);
-          }
-        } else {
-          // Not authenticated
-          localStorage.removeItem('authToken');
-          setCurrentUser(null);
-        }
-      } catch (err) {
-        console.error('Authentication check failed:', err);
-        // Clear any existing auth data
-        localStorage.removeItem('authToken');
-        setCurrentUser(null);
-      } finally {
-        setLoading(false);
-      }
-    };
-    
-    checkAuthentication();
+    getCurrentUser()
+      .then(setCurrentUser)
+      .catch((err) => console.error('Authentication check failed:', err))
+      .finally(() => setLoading(false));
+  }, []);
+  
+  // Log out when the server rejects the token
+  useEffect(() => {
+    const handleSessionExpired = () => setCurrentUser(null);
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
   }, []);
   
   // Login function
@@ -63,17 +30,9 @@ export const AuthProvider = ({ children }) => {
     try {
       setLoading(true);
       setError(null);
-      const response = await loginUser({ username, password });
-      
-      // Store auth token
-      if (response.token) {
-        localStorage.setItem('authToken', response.token);
-        // Set axios default header for future requests
-        axios.defaults.headers.common['Authorization'] = `Bearer ${response.token}`;
-      }
-      
-      setCurrentUser(response.user);
-      return response.user;
+      const user = await loginUser({ username, password });
+      setCurrentUser(user);
+      return user;
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed');
       throw err;
@@ -84,17 +43,8 @@ export const AuthProvider = ({ children }) => {
   
   // Logout function
   const logout = async () => {
-    try {
-      setLoading(true);
-      await logoutUser();
-      localStorage.removeItem('authToken');
-      delete axios.defaults.headers.common['Authorization'];
-      setCurrentUser(null);
-    } catch (err) {
-      console.error('Logout failed:', err);
-    } finally {
-      setLoading(false);
-    }
+    logoutUser();
+    setCurrentUser(null);
   };
   
   // Check if user has admin role

@@ -9,7 +9,7 @@ const Login = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, currentUser, error } = useAuth();
+  const { login, currentUser } = useAuth();
   const { language, changeLanguage } = useApp();
   
   const getLanguageDisplay = (lang) => {
@@ -82,7 +82,7 @@ const Login = () => {
       await login(formData.username, formData.password);
       // Successful login will redirect via the useEffect
     } catch (err) {
-      setFormError(error || t('login_failed'));
+      setFormError(t(err.response?.status === 429 ? 'too_many_login_attempts' : 'login_failed'));
     } finally {
       setLoading(false);
     }

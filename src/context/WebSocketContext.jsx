@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { io } from 'socket.io-client';
+import { useAuth } from '../hooks/useAuth';
+import { getToken } from '../api/session';
 
 const WebSocketContext = createContext();
 
@@ -12,16 +14,21 @@ export const useWebSocket = () => {
 };
 
 export const WebSocketProvider = ({ children }) => {
+  const { currentUser } = useAuth();
+  const userId = currentUser?._id;
   const [socket, setSocket] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
   const [chatItems, setChatItems] = useState([]);
   const [newMessageNotification, setNewMessageNotification] = useState(null);
 
-  // Initialize WebSocket connection
+  // Initialize WebSocket connection once logged in
   useEffect(() => {
+    if (!userId) return;
+    
     console.log('Attempting to connect to WebSocket...');
     const newSocket = io('https://www.samethome.com', {
       path: '/admin/socket.io',
+      auth: (callback) => callback({ token: getToken() }),
       transports: ['polling', 'websocket'],
       reconnection: true,
       reconnectionAttempts: 5,
@@ -97,7 +104,7 @@ export const WebSocketProvider = ({ children }) => {
     return () => {
       newSocket.close();
     };
-  }, []);
+  }, [userId]);
 
   // Helper function to get the latest message
   const getLatestMessage = (chatItems) => {
