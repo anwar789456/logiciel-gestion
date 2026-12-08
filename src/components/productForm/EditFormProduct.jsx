@@ -828,7 +828,7 @@ const EditFormProduct = ({ product, onClose, onSuccess }) => {
     } catch (error) {
 
       setError(error.message || t('error_updating_product'));
-      toast.error(error.message || t('error_updating_product'));
+      toast.error(error.message || t('error_updating_product'), { toastId: error.message });
     } finally {
       setLoading(false);
     }

@@ -809,7 +809,7 @@ const [showNewOptionModal, setShowNewOptionModal] = useState({ show: false, type
     } catch (error) {
       console.error('Error in handleSubmit:', error);
       setError(error.message || t('error_adding_product'));
-      toast.error(error.message || t('error_adding_product'));
+      toast.error(error.message || t('error_adding_product'), { toastId: error.message });
     } finally {
       setLoading(false);
     }

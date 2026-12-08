@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { toast } from 'react-toastify';
+import i18n from '../i18n';
 
 const TOKEN_KEY = 'authToken';
 const API_URL = 'https://www.samethome.com/admin/api/';
@@ -24,11 +26,19 @@ axios.interceptors.request.use((config) => {
   return config;
 });
 
-// Return to the login page when the server no longer accepts the token
+// Return to the login page when the server no longer accepts the token.
+// Product and category forms use the website backend: there, only show a message,
+// so an open form is not lost and can be saved after logging in from another tab.
 axios.interceptors.response.use(undefined, (error) => {
-  if (error.response?.status === 401 && getToken() && error.config?.url?.startsWith(LOGICIEL_API_URL)) {
-    clearToken();
-    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  const url = error.config?.url;
+  if (error.response?.status === 401 && getToken()) {
+    if (url?.startsWith(LOGICIEL_API_URL)) {
+      clearToken();
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    } else if (url?.startsWith(API_URL)) {
+      error.message = i18n.t('session_expired');
+      toast.error(error.message, { toastId: error.message, autoClose: false });
+    }
   }
   return Promise.reject(error);
 });
